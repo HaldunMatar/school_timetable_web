@@ -940,6 +940,72 @@ def validate_fixed_no_teacher_slots(data):
                 )
 
 
+def allowed_periods_for(subject, track, section):
+    """
+    أرقام الحصص (1-based) المسموح لهذه المادة أن تقع فيها لهذه الشعبة بموجب
+    subject["allowed_period_rules"] - أو None إن لم تنطبق عليها أي قاعدة
+    (بلا قيد). قواعد متعددة تنطبق على نفس الشعبة تُقاطَع (يجب تحقيقها معاً).
+    كل قاعدة: {"track": "all"|<صف>, "sections": "all"|[أرقام], "periods": [أرقام]}.
+    """
+    allowed = None
+    for rule in subject.get("allowed_period_rules", []) or []:
+        if rule.get("track") not in ("all", track):
+            continue
+        secs = rule.get("sections")
+        if secs != "all" and section not in (secs or []):
+            continue
+        ps = set(rule.get("periods") or [])
+        allowed = ps if allowed is None else (allowed & ps)
+    return allowed
+
+
+def validate_allowed_period_rules(data):
+    """
+    تحقق مسبق من قواعد "أرقام حصص محددة للمادة" (allowed_period_rules) برسالة
+    عربية واضحة: صف/شعب/أرقام حصص صالحة، وأن عدد الخانات المسموحة في الأسبوع
+    يكفي لحصص المادة المدخلة لتلك الشعبة (وإلا الجدول مستحيل حتماً).
+    """
+    cols = data["meta"]["grade_order"]
+    days = data["meta"]["days"]
+    ppd = data["meta"]["periods_per_day"]
+    for subject in data["subjects"]:
+        rules = subject.get("allowed_period_rules", []) or []
+        if not rules:
+            continue
+        name = subject["name"]
+        for rule in rules:
+            track, secs, ps = rule.get("track"), rule.get("sections"), rule.get("periods")
+            if track != "all" and track not in cols:
+                raise RuntimeError(f"أرقام حصص المادة \"{name}\": الصف \"{track}\" غير معروف.")
+            if not ps or not all(isinstance(p, int) and 1 <= p <= ppd for p in ps):
+                raise RuntimeError(
+                    f"أرقام حصص المادة \"{name}\": اختر رقم حصة واحداً على الأقل بين 1 و{ppd}.")
+            if secs != "all":
+                if not isinstance(secs, list) or not secs:
+                    raise RuntimeError(
+                        f"أرقام حصص المادة \"{name}\": اختر شعبة واحدة على الأقل أو \"كل الشعب\".")
+                if track != "all":
+                    mx = int(data["sections"].get(track, 0) or 0)
+                    bad = [s for s in secs if not (1 <= s <= mx)]
+                    if bad:
+                        raise RuntimeError(
+                            f"أرقام حصص المادة \"{name}\": الشعبة {bad[0]} غير موجودة في صف \"{track}\".")
+        for track in cols:
+            needed = float(subject["periods"].get(track, 0) or 0)
+            for sec in range(1, int(data["sections"].get(track, 0) or 0) + 1):
+                allowed = allowed_periods_for(subject, track, sec)
+                if allowed is None or needed <= 0:
+                    continue
+                slots = sum(
+                    1 for d in days for p in allowed if p <= day_period_count(data, d))
+                if slots + 1e-9 < needed:
+                    label = data["meta"]["grade_labels"].get(track, track)
+                    raise RuntimeError(
+                        f"أرقام حصص المادة \"{name}\" ({label}، الشعبة {sec}): الحصص المسموحة "
+                        f"{sorted(allowed)} تعطي {slots} خانة فقط في الأسبوع، وحصص المادة "
+                        f"المدخلة {needed:g}. زِد أرقام الحصص المسموحة أو قلّل حصص المادة.")
+
+
 def build_fixed_no_teacher_requirements(data):
     """
     يحوّل كل قواعد fixed_no_teacher_slots (كل المواد) إلى متطلبات جاهزة
@@ -1430,6 +1496,7 @@ def solve_timetable(data, max_time_in_seconds=300, num_workers=8, progress=None,
     validate_manual_assignments(data)
     validate_merged_groups(data)
     validate_fixed_no_teacher_slots(data)
+    validate_allowed_period_rules(data)
     ensure_min_teachers(data)
 
     # Grades whose entered subjects don't yet sum to a full week are NOT
@@ -1574,6 +1641,18 @@ def solve_timetable(data, max_time_in_seconds=300, num_workers=8, progress=None,
         ]
         if wrong_period_slots:
             model.Add(sum(x[i, s] for s in wrong_period_slots) == 0)
+
+    # "أرقام حصص محددة للمادة" (allowed_period_rules): قيد صلب - حصص المادة
+    # لهذه الشعبة لا تقع إلا في أرقام الحصص المسموحة (أي يوم).
+    subject_by_name = {sub["name"]: sub for sub in data["subjects"]}
+    for i, r in enumerate(requirements):
+        sub = subject_by_name.get(r["subject"])
+        allowed = allowed_periods_for(sub, r["track"], r["section"]) if sub else None
+        if allowed is None:
+            continue
+        for s in range(nslots):
+            if (s % periods_per_day) + 1 not in allowed:
+                model.Add(x[i, s] == 0)
 
     # دمج شعبتين: force the shadow requirement's slots to exactly mirror its
     # primary partner's - same teacher (already guaranteed by pack_subject),

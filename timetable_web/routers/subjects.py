@@ -470,6 +470,52 @@ def remove_fixed_slot(idx: int, findex: int, request: Request) -> HTMLResponse:
     )
 
 
+# --- أرقام حصص محددة للمادة (allowed_period_rules) ---
+# مثال: اللغة العربية للسابع تقع حصصها في الحصص 1 و3 و5 فقط (أي يوم). تنطبق
+# على صف أو كل الصفوف، وعلى كل الشعب أو شعب محددة. قيد صلب.
+
+@router.post("/{idx}/period-rule/add", response_class=HTMLResponse)
+def add_period_rule(
+    idx: int,
+    request: Request,
+    track: str = Form(...),
+    periods: list[int] = Form([]),
+    all_sections: str = Form(""),
+    sections: list[int] = Form([]),
+) -> HTMLResponse:
+    store, data, subj = _subject(idx)
+    rule = {
+        "track": track,
+        "sections": "all" if (all_sections == "on" or track == "all") else sorted(set(sections)),
+        "periods": sorted(set(periods)),
+    }
+    rules = subj.setdefault("allowed_period_rules", [])
+    rules.append(rule)
+    try:
+        scheduler.validate_allowed_period_rules(data)
+    except RuntimeError as exc:
+        rules.pop()
+        raise HTTPException(400, str(exc))
+    store.mark_dirty()
+    store.log(f"أرقام حصص محددة: {subj['name']} ← {track} — الحصص {rule['periods']}")
+    return TEMPLATES.TemplateResponse(
+        request, "partials/period_rule_list.html", _editor_ctx(request, idx)
+    )
+
+
+@router.post("/{idx}/period-rule/{rindex}/delete", response_class=HTMLResponse)
+def remove_period_rule(idx: int, rindex: int, request: Request) -> HTMLResponse:
+    store, data, subj = _subject(idx)
+    rules = subj.setdefault("allowed_period_rules", [])
+    if rindex < 0 or rindex >= len(rules):
+        raise HTTPException(404, "غير موجود")
+    rules.pop(rindex)
+    store.mark_dirty()
+    return TEMPLATES.TemplateResponse(
+        request, "partials/period_rule_list.html", _editor_ctx(request, idx)
+    )
+
+
 # --- subject constraints (hard) ---
 
 @router.post("/{idx}/constraint/{key}", response_class=HTMLResponse)

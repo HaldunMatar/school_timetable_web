@@ -1,0 +1,26 @@
+<div id="period-rule-list">
+  {% if subj.allowed_period_rules %}
+    <table style="margin-top: 8px;">
+      <thead><tr><th>الصف</th><th>الشعب</th><th>أرقام الحصص المسموحة</th><th></th></tr></thead>
+      <tbody>
+        {% for r in subj.allowed_period_rules %}
+          <tr>
+            <td>{% if r.track == "all" %}<span class="pill">كل الصفوف</span>{% else %}{{ grade_labels.get(r.track, r.track) }}{% endif %}</td>
+            <td>
+              {% if r.sections == "all" %}<span class="pill">كل الشعب</span>
+              {% else %}{% for s in r.sections %}<span class="pill">{{ s }}</span>{% endfor %}{% endif %}
+            </td>
+            <td>{% for p in r.periods %}<span class="pill">{{ p }}</span>{% endfor %}</td>
+            <td>
+              <button class="danger small"
+                      hx-post="/subjects/{{ idx }}/period-rule/{{ loop.index0 }}/delete"
+                      hx-target="#period-rule-list" hx-swap="outerHTML">🗑</button>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted" style="margin: 8px 0 0 0;">— لا توجد قواعد أرقام حصص —</p>
+  {% endif %}
+</div>

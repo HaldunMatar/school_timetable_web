@@ -247,6 +247,77 @@
     {% include "partials/fixed_slot_list.html" %}
   </div>
 
+  {# ---- allowed period numbers for this subject ---- #}
+  <div class="card">
+    <h3 style="margin-top: 0;">أرقام حصص محددة للمادة <small class="muted">(اختياري — قيد صلب)</small></h3>
+    <p class="muted" style="font-size: 12px;">
+      تُجبَر حصص هذه المادة على الوقوع في أرقام الحصص المختارة فقط (أي يوم). مثال: اللغة العربية للسابع في
+      الحصص 1 و3 و5. تنطبق على صف أو كل الصفوف، وعلى كل الشعب أو شعب محددة. إن لم تكفِ الخانات المسموحة
+      لحصص المادة تظهر رسالة توضح ذلك.
+    </p>
+    <form hx-post="/subjects/{{ idx }}/period-rule/add" hx-target="#period-rule-list" hx-swap="outerHTML"
+          hx-on::after-request="if(event.detail.successful){this.reset(); this.querySelector('[name=track]').dispatchEvent(new Event('change'))}"
+          class="stack" style="gap: 8px;">
+      <label style="max-width: 240px; display: flex; flex-direction: column; gap: 4px;">
+        <span class="muted" style="font-size: 12px;">الصف</span>
+        <select name="track" required>
+          <option value="">—</option>
+          <option value="all" data-max="0">كل الصفوف</option>
+          {% for g in grade_order %}
+            <option value="{{ g }}" data-max="{{ sections.get(g, 0) }}">{{ grade_labels.get(g, g) }} ({{ sections.get(g, 0) }} شعبة)</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div>
+        <span class="muted" style="font-size: 12px;">أرقام الحصص المسموحة</span>
+        <div class="row" style="gap: 10px; flex-wrap: wrap;">
+          {% for p in range(1, data.meta.periods_per_day + 1) %}
+            <label style="display: inline-flex; gap: 4px; align-items: center;"><input type="checkbox" name="periods" value="{{ p }}"> {{ p }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      <div>
+        <label style="display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+          <input type="checkbox" name="all_sections" data-all-sections> كل الشعب (يُفرض عند اختيار "كل الصفوف")
+        </label>
+        <div class="row" style="gap: 8px; align-items: center; margin-bottom: 4px;">
+          <span class="muted" style="font-size: 12px;">أو شعب محددة</span>
+          <button type="button" class="small" data-sections-select-all>تحديد الكل</button>
+          <button type="button" class="small" data-sections-select-none>إلغاء التحديد</button>
+        </div>
+        <div data-sections-checkboxes class="row" style="gap: 6px; flex-wrap: wrap; min-height: 30px;"></div>
+      </div>
+      <div><button type="submit" class="primary">+ إضافة قاعدة</button></div>
+    </form>
+    <script>
+      (function () {
+        var form = document.currentScript.previousElementSibling;
+        var trackSel = form.querySelector('[name="track"]');
+        var container = form.querySelector('[data-sections-checkboxes]');
+        var allCb = form.querySelector('[data-all-sections]');
+        function sync() {
+          var opt = trackSel.selectedOptions[0];
+          var max = opt ? parseInt(opt.getAttribute("data-max") || "0", 10) : 0;
+          window.__fillSectionCheckboxes(container, max);
+        }
+        function syncDisabled() {
+          var off = allCb.checked || trackSel.value === "all";
+          container.querySelectorAll("input[type=checkbox]").forEach(function (cb) { cb.disabled = off; });
+        }
+        trackSel.addEventListener("change", function () { sync(); syncDisabled(); });
+        allCb.addEventListener("change", syncDisabled);
+        form.querySelector('[data-sections-select-all]').addEventListener("click", function () {
+          container.querySelectorAll("input[type=checkbox]").forEach(function (cb) { cb.checked = true; });
+        });
+        form.querySelector('[data-sections-select-none]').addEventListener("click", function () {
+          container.querySelectorAll("input[type=checkbox]").forEach(function (cb) { cb.checked = false; });
+        });
+        sync(); syncDisabled();
+      })();
+    </script>
+    {% include "partials/period_rule_list.html" %}
+  </div>
+
   {# ---- subject-level hard constraints ---- #}
   <div class="card">
     <h3 style="margin-top: 0;">قيود جدولة خاصة بهذه المادة <small class="muted">(صلبة — تُفشل التوليد إن استحال تحقيقها)</small></h3>
