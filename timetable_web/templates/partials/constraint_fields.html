@@ -89,13 +89,13 @@
 {% elif key == "max_gap_windows" %}
   <div class="subrow">
     <span class="muted" style="font-size: 12px;">أقصى عدد نوافذ فراغ في اليوم:</span>
-    <input type="number" name="max" value="{{ group.max or 1 }}" min="0" max="10" style="width: 60px;" {% if ro %}disabled{% endif %}>
+    <input type="number" name="max" value="{{ group.max if group.max is not none else 1 }}" min="0" max="10" style="width: 60px;" {% if ro %}disabled{% endif %}>
   </div>
 
 {% elif key == "max_consecutive_empty" %}
   <div class="subrow">
     <span class="muted" style="font-size: 12px;">أقصى عدد حصص فارغة متتالية في اليوم:</span>
-    <input type="number" name="max" value="{{ group.max or 2 }}" min="0" max="10" style="width: 60px;" {% if ro %}disabled{% endif %}>
+    <input type="number" name="max" value="{{ group.max if group.max is not none else 2 }}" min="0" max="10" style="width: 60px;" {% if ro %}disabled{% endif %}>
   </div>
 
 {% elif key == "start_from_beginning" %}
